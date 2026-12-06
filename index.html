@@ -67,7 +67,15 @@
       .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
       .then(function (html) {
         if (html.length < 1000) throw new Error("empty");
-        var tag = "<script>" + SHIM + "<\/script>";
+        /* The app replaces this page, so carry the home-screen name and icon into it too. */
+        var tag = '<link rel="manifest" href="manifest.webmanifest">' +
+          '<link rel="apple-touch-icon" href="apple-touch-icon.png">' +
+          '<link rel="icon" href="icon-192.png">' +
+          '<meta name="apple-mobile-web-app-title" content="Lean-To">' +
+          '<meta name="apple-mobile-web-app-capable" content="yes">' +
+          '<meta name="mobile-web-app-capable" content="yes">' +
+          '<meta name="theme-color" content="#22201e">' +
+          "<script>" + SHIM + "<\/script>";
         html = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, function (m) { return m + tag; }) : tag + html;
         document.open(); document.write(html); document.close();
       })
