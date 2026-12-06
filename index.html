@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lean-To</title>
+<meta name="theme-color" content="#22201e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Lean-To">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<style>
+  html,body{margin:0;height:100%;background:#22201e;color:#f7f8f3;font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+  .wrap{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;box-sizing:border-box;text-align:center}
+  .wrap img{width:96px;height:96px;border-radius:22px}
+  .msg{opacity:.85;max-width:320px;line-height:1.45}
+  button{font:600 15px inherit;padding:12px 22px;border-radius:10px;border:0;background:#dd7b5d;color:#22201e;cursor:pointer}
+</style>
+</head>
+<body>
+<div class="wrap" id="splash">
+  <img src="icon-192.png" alt="">
+  <div class="msg" id="msg">Opening the Lean-To app…</div>
+  <button id="retry" hidden>Try again</button>
+</div>
+<script>
+/* Lean-To staff app front door (12/6/2026).
+   Opening the app straight from script.google.com fails on phones signed into several Google accounts
+   ("Sorry, unable to open the file at this time"). This page loads the same app and sends its calls to the
+   Apps Script web app with no Google cookies, so Google accounts on the phone never come into it.
+   Sign-in is still the staff PIN; the server checks the session and role on every call. */
+(function () {
+  var EXEC = "https://script.google.com/macros/s/AKfycbxJgHYJICtYoUJxXroBp4FnNmX4LMaWucRL_uWDHPabtj4qoRPwxdkfdFOBLdoA4SO9/exec";
+
+  /* Stands in for google.script.run: same chaining, same success and failure handlers. */
+  var SHIM = "(" + function (EXEC) {
+    function post(fn, args, tries) {
+      return fetch(EXEC, { method: "POST", credentials: "omit", redirect: "follow",
+        headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ fn: fn, args: args }) })
+        .then(function (r) { return r.json(); })
+        .catch(function (e) { if (tries > 0) return new Promise(function (ok) { setTimeout(ok, 800); }).then(function () { return post(fn, args, tries - 1); }); throw e; });
+    }
+    function runner(ok, bad) {
+      return new Proxy({}, { get: function (_, k) {
+        if (k === "withSuccessHandler") return function (h) { return runner(h, bad); };
+        if (k === "withFailureHandler") return function (h) { return runner(ok, h); };
+        if (k === "withUserObject") return function () { return runner(ok, bad); };
+        return function () {
+          var args = Array.prototype.slice.call(arguments);
+          post(String(k), args, 2).then(function (o) {
+            if (o && o.ok) { ok && ok(o.r); }
+            else { bad && bad(new Error((o && o.error) || "No answer from the server.")); }
+          }, function () { bad && bad(new Error("Can't reach the server. Check your Wi-Fi or signal and try again.")); });
+        };
+      } });
+    }
+    window.google = { script: { run: runner(null, null), host: { close: function () {}, setHeight: function () {}, setWidth: function () {} } } };
+  } + ")(" + JSON.stringify(EXEC) + ");";
+
+  var msg = document.getElementById("msg"), retry = document.getElementById("retry");
+  function load() {
+    msg.textContent = "Opening the Lean-To app…"; retry.hidden = true;
+    fetch(EXEC + "?raw=1&t=" + Date.now(), { credentials: "omit", redirect: "follow" })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
+      .then(function (html) {
+        if (html.length < 1000) throw new Error("empty");
+        var tag = "<script>" + SHIM + "<\/script>";
+        html = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, function (m) { return m + tag; }) : tag + html;
+        document.open(); document.write(html); document.close();
+      })
+      .catch(function () {
+        msg.textContent = "The app didn't load. Check your Wi-Fi or signal, then try again.";
+        retry.hidden = false;
+      });
+  }
+  retry.onclick = load;
+  load();
+})();
+</script>
+</body>
+</html>
